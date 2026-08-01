@@ -12,12 +12,14 @@ type ServerLifecycleOptions = {
 
 const listenForRequests = (listen: Listen, port: number): Promise<Server> =>
   new Promise((resolve, reject) => {
+    // The injected listener may invoke its callback before returning the server.
     let server: Server;
 
     const handleError = (error: Error): void => {
       reject(error);
     };
 
+    // eslint-disable-next-line prefer-const
     server = listen(port, () => {
       server.off("error", handleError);
       resolve(server);
