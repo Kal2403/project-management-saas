@@ -4,7 +4,9 @@ import { after, before, test } from "node:test";
 
 import type { Server } from "node:http";
 
-import { app } from "../src/app.js";
+process.env.MONGODB_URI ??= "mongodb://127.0.0.1:27017/test_database";
+
+const { app } = await import("../src/app.js");
 
 let baseUrl = "";
 let server: Server;

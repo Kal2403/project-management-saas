@@ -3,6 +3,13 @@ import "dotenv/config";
 import { z } from "zod";
 
 const envSchema = z.object({
+  MONGODB_URI: z
+    .string()
+    .trim()
+    .regex(
+      /^mongodb(?:\+srv)?:\/\/.+/,
+      "MONGODB_URI must use the mongodb:// or mongodb+srv:// protocol",
+    ),
   NODE_ENV: z
     .enum(["development", "test", "production"])
     .default("development"),
