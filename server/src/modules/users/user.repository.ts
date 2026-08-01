@@ -21,7 +21,7 @@ const mongooseUserStore: UserStore = {
     UserModel.findByIdAndUpdate(
       userId,
       { lastLoginAt },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     ).exec(),
 };
 
