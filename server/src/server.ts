@@ -1,12 +1,8 @@
-import "dotenv/config";
-
 import { app } from "./app.js";
+import { env } from "./config/env.js";
 
-const DEFAULT_PORT = 4000;
-const port = Number(process.env.PORT) || DEFAULT_PORT;
-
-const server = app.listen(port, () => {
-  console.log(`Server running at http://localhost:${port}`);
+const server = app.listen(env.PORT, () => {
+  console.log(`Server running at http://localhost:${env.PORT}`);
 });
 
 const shutdown = (signal: NodeJS.Signals): void => {
