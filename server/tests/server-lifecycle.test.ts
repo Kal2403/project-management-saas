@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import type { Server } from "node:http";
 import { test } from "node:test";
 
@@ -6,21 +7,27 @@ import { startServer } from "../src/server-lifecycle.js";
 
 type FakeServerOptions = {
   closeError?: Error;
+  skipCloseCallback?: boolean;
 };
 
-const createFakeServer = ({ closeError }: FakeServerOptions = {}) => {
+const createFakeServer = ({
+  closeError,
+  skipCloseCallback = false,
+}: FakeServerOptions = {}) => {
   let closeCalls = 0;
   let closeAllConnectionsCalls = 0;
-  const server = {
+  const server = Object.assign(new EventEmitter(), {
     close: (callback: (error?: Error) => void) => {
       closeCalls += 1;
-      queueMicrotask(() => callback(closeError));
+      if (!skipCloseCallback) {
+        queueMicrotask(() => callback(closeError));
+      }
       return server;
     },
     closeAllConnections: () => {
       closeAllConnectionsCalls += 1;
     },
-  } as unknown as Server;
+  }) as unknown as Server;
 
   return {
     getCloseAllConnectionsCalls: () => closeAllConnectionsCalls,
@@ -80,9 +87,12 @@ test("an HTTP startup failure disconnects the database", async () => {
       disconnectDatabase: async () => {
         disconnectCalls += 1;
       },
-      listen: (_port, callback) => {
-        queueMicrotask(() => callback(new Error("Address in use")));
-        return createFakeServer().server;
+      listen: () => {
+        const fakeServer = createFakeServer().server;
+        queueMicrotask(() => {
+          fakeServer.emit("error", new Error("Address in use"));
+        });
+        return fakeServer;
       },
       port: 4000,
     }),
@@ -129,5 +139,26 @@ test("MongoDB disconnects even when closing HTTP fails", async () => {
   });
 
   await assert.rejects(lifecycle.shutdown(), /Close failed/);
+  assert.equal(disconnectCalls, 1);
+});
+
+test("shutdown timeout closes active connections and disconnects MongoDB", async () => {
+  const fakeServer = createFakeServer({ skipCloseCallback: true });
+  let disconnectCalls = 0;
+  const lifecycle = await startServer({
+    connectDatabase: async () => {},
+    disconnectDatabase: async () => {
+      disconnectCalls += 1;
+    },
+    listen: (_port, callback) => {
+      queueMicrotask(() => callback());
+      return fakeServer.server;
+    },
+    port: 4000,
+    shutdownTimeoutMs: 1,
+  });
+
+  await assert.rejects(lifecycle.shutdown(), /shutdown timed out/);
+  assert.equal(fakeServer.getCloseAllConnectionsCalls(), 1);
   assert.equal(disconnectCalls, 1);
 });

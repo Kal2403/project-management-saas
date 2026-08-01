@@ -1,9 +1,6 @@
 import type { Server } from "node:http";
 
-type Listen = (
-  port: number,
-  callback: (error?: Error) => void,
-) => Server;
+type Listen = (port: number, callback: () => void) => Server;
 
 type ServerLifecycleOptions = {
   connectDatabase: () => Promise<void>;
@@ -16,14 +13,17 @@ type ServerLifecycleOptions = {
 const listenForRequests = (listen: Listen, port: number): Promise<Server> =>
   new Promise((resolve, reject) => {
     let server: Server;
-    server = listen(port, (error) => {
-      if (error) {
-        reject(error);
-        return;
-      }
 
+    const handleError = (error: Error): void => {
+      reject(error);
+    };
+
+    server = listen(port, () => {
+      server.off("error", handleError);
       resolve(server);
     });
+
+    server.once("error", handleError);
   });
 
 const closeHttpServer = (
