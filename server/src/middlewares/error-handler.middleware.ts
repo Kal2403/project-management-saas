@@ -14,6 +14,15 @@ const isInvalidJsonError = (
   "type" in error &&
   error.type === "entity.parse.failed";
 
+const isPayloadTooLargeError = (
+  error: unknown,
+): error is Error & { status: number; type: string } =>
+  error instanceof Error &&
+  "status" in error &&
+  error.status === 413 &&
+  "type" in error &&
+  error.type === "entity.too.large";
+
 export const errorHandlerMiddleware: ErrorRequestHandler = (
   error: unknown,
   _request,
@@ -37,6 +46,18 @@ export const errorHandlerMiddleware: ErrorRequestHandler = (
     return;
   }
 
+  if (isPayloadTooLargeError(error)) {
+    response
+      .status(413)
+      .json(
+        createErrorResponse(
+          ERROR_CODES.PAYLOAD_TOO_LARGE,
+          "Request payload is too large",
+        ),
+      );
+    return;
+  }
+
   if (error instanceof AppError) {
     response
       .status(error.statusCode)
@@ -44,7 +65,11 @@ export const errorHandlerMiddleware: ErrorRequestHandler = (
     return;
   }
 
-  console.error("Unexpected application error", error);
+  if (env.NODE_ENV === "production") {
+    console.error("Unexpected application error");
+  } else {
+    console.error("Unexpected application error", error);
+  }
 
   const details =
     env.NODE_ENV === "production"
