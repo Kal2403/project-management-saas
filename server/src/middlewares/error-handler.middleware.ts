@@ -66,7 +66,15 @@ export const errorHandlerMiddleware: ErrorRequestHandler = (
   }
 
   if (env.NODE_ENV === "production") {
-    console.error("Unexpected application error");
+    const safeDiagnostics =
+      error instanceof Error
+        ? {
+            name: error.name,
+            stackFrames: error.stack?.split("\n").slice(1).join("\n") ?? null,
+          }
+        : { name: "UnknownError", stackFrames: null };
+
+    console.error("Unexpected application error", safeDiagnostics);
   } else {
     console.error("Unexpected application error", error);
   }
