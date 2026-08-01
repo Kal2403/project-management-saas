@@ -13,7 +13,7 @@ import {
   updateLastLogin,
 } from "../src/modules/users/user.repository.js";
 
-let mongoServer: MongoMemoryServer;
+let mongoServer: MongoMemoryServer | undefined;
 
 before(async () => {
   mongoServer = await MongoMemoryServer.create();
@@ -26,8 +26,11 @@ beforeEach(async () => {
 });
 
 after(async () => {
-  await mongoose.disconnect();
-  await mongoServer.stop();
+  if (mongoose.connection.readyState !== 0) {
+    await mongoose.disconnect();
+  }
+
+  await mongoServer?.stop();
 });
 
 test("User persists normalized data, defaults, and timestamps", async () => {
