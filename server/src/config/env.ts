@@ -9,14 +9,18 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
 });
 
-const parsedEnv = envSchema.safeParse(process.env);
+export const parseEnv = (input: NodeJS.ProcessEnv) => {
+  const parsedEnv = envSchema.safeParse(input);
 
-if (!parsedEnv.success) {
-  const issues = parsedEnv.error.issues
-    .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
-    .join("; ");
+  if (!parsedEnv.success) {
+    const issues = parsedEnv.error.issues
+      .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+      .join("; ");
 
-  throw new Error(`Invalid environment variables: ${issues}`);
-}
+    throw new Error(`Invalid environment variables: ${issues}`);
+  }
 
-export const env = Object.freeze(parsedEnv.data);
+  return parsedEnv.data;
+};
+
+export const env = Object.freeze(parseEnv(process.env));
