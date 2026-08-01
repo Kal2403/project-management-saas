@@ -9,12 +9,13 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "test": "tsx --test tests/app.test.ts tests/env.test.ts",
+    "test": "tsx --test tests/app.test.ts tests/database-lifecycle.test.ts tests/env.test.ts tests/server-lifecycle.test.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "mongoose": "^9.9.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {
