@@ -6,7 +6,9 @@ import type { Server } from "node:http";
 
 process.env.MONGODB_URI ??= "mongodb://127.0.0.1:27017/test_database";
 
-const { app } = await import("../src/app.js");
+const { createApp } = await import("../src/app.js");
+
+const app = createApp({ getDatabaseStatus: () => "connected" });
 
 let baseUrl = "";
 let server: Server;
@@ -50,9 +52,52 @@ test("GET /api/v1/health returns the standard success response", async () => {
   assert.equal(response.status, 200);
   assert.equal(body.success, true);
   assert.equal(body.data.status, "ok");
+  assert.equal(body.data.database, "connected");
   assert.equal(typeof body.data.timestamp, "string");
   assert.equal(typeof body.data.uptime, "number");
   assert.equal("environment" in body.data, false);
+});
+
+test("health returns 503 while MongoDB is unavailable", async () => {
+  const degradedApp = createApp({ getDatabaseStatus: () => "disconnected" });
+  const degradedServer = await new Promise<Server>((resolve, reject) => {
+    const instance = degradedApp.listen(0, "127.0.0.1", (error) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+
+      resolve(instance);
+    });
+  });
+
+  try {
+    const address = degradedServer.address() as AddressInfo;
+    const response = await fetch(
+      `http://127.0.0.1:${address.port}/api/v1/health`,
+    );
+    const body = (await response.json()) as {
+      success: boolean;
+      data: Record<string, unknown>;
+    };
+
+    assert.equal(response.status, 503);
+    assert.equal(body.success, true);
+    assert.equal(body.data.status, "degraded");
+    assert.equal(body.data.database, "disconnected");
+    assert.equal(JSON.stringify(body).includes("mongodb://"), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      degradedServer.close((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+
+        resolve();
+      });
+    });
+  }
 });
 
 test("unknown routes return a standard 404 response", async () => {

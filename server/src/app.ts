@@ -1,24 +1,43 @@
 import express from "express";
 
+import { databaseLifecycle } from "./database/database-client.js";
+import {
+  DATABASE_STATUSES,
+  type DatabaseStatus,
+} from "./database/database.types.js";
 import { errorHandlerMiddleware } from "./middlewares/error-handler.middleware.js";
 import { notFoundMiddleware } from "./middlewares/not-found.middleware.js";
 import { createSuccessResponse } from "./shared/http/api-response.js";
 
-const app = express();
+type AppDependencies = {
+  getDatabaseStatus: () => DatabaseStatus;
+};
 
-app.use(express.json());
+export const createApp = ({ getDatabaseStatus }: AppDependencies) => {
+  const app = express();
 
-app.get("/api/v1/health", (_request, response) => {
-  response.status(200).json(
-    createSuccessResponse({
-      status: "ok",
-      timestamp: new Date().toISOString(),
-      uptime: process.uptime(),
-    }),
-  );
+  app.use(express.json());
+
+  app.get("/api/v1/health", (_request, response) => {
+    const database = getDatabaseStatus();
+    const isConnected = database === DATABASE_STATUSES.CONNECTED;
+
+    response.status(isConnected ? 200 : 503).json(
+      createSuccessResponse({
+        database,
+        status: isConnected ? "ok" : "degraded",
+        timestamp: new Date().toISOString(),
+        uptime: process.uptime(),
+      }),
+    );
+  });
+
+  app.use(notFoundMiddleware);
+  app.use(errorHandlerMiddleware);
+
+  return app;
+};
+
+export const app = createApp({
+  getDatabaseStatus: databaseLifecycle.getDatabaseStatus,
 });
-
-app.use(notFoundMiddleware);
-app.use(errorHandlerMiddleware);
-
-export { app };
