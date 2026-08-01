@@ -3,6 +3,12 @@ import type { HydratedDocument } from "mongoose";
 
 import type { UserPersistence } from "./user.types.js";
 
+const removePasswordHash = (_document: unknown, value: Record<string, unknown>) => {
+  Reflect.deleteProperty(value, "passwordHash");
+
+  return value;
+};
+
 const userSchema = new Schema<UserPersistence>(
   {
     name: {
@@ -39,6 +45,8 @@ const userSchema = new Schema<UserPersistence>(
   {
     timestamps: true,
     strict: "throw",
+    toJSON: { transform: removePasswordHash },
+    toObject: { transform: removePasswordHash },
     versionKey: false,
   },
 );

@@ -100,6 +100,13 @@ test("User mapper returns only public fields", () => {
   assert.equal("passwordHash" in publicUser, false);
 });
 
+test("User serialization removes the password hash", () => {
+  const user = new UserModel(validUserInput);
+
+  assert.equal("passwordHash" in user.toJSON(), false);
+  assert.equal("passwordHash" in user.toObject(), false);
+});
+
 test("User repository normalizes input and delegates persistence", async () => {
   const user = new UserModel(validUserInput);
   const calls: Array<{ operation: string; value: unknown }> = [];
