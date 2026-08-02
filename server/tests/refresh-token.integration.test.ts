@@ -71,6 +71,18 @@ test("refresh token sessions store hashes and enforce active expiration", async 
   assert.equal("tokenHash" in active.toJSON(), false);
 });
 
+test("MongoDB enforces unique refresh token hashes", async () => {
+  await createSession();
+
+  await assert.rejects(
+    createSession({ familyId: "family-2" }),
+    (error: unknown) =>
+      error instanceof Error &&
+      "code" in error &&
+      (error as Error & { code: number }).code === 11000,
+  );
+});
+
 test("refresh token revocation supports one token, a family, and a user", async () => {
   const userId = new Types.ObjectId().toString();
   const first = await createSession({ userId });
@@ -98,4 +110,14 @@ test("refresh token revocation supports one token, a family, and a user", async 
   assert.equal(familyCount, 1);
   assert.equal(userCount, 1);
   assert.equal(await findActiveRefreshTokenByHash("c".repeat(64)), null);
+});
+
+test("bulk revocation validates the stored reason", async () => {
+  await createSession();
+
+  await assert.rejects(
+    revokeRefreshTokenFamily("family-1", "x".repeat(101)),
+    (error: unknown) =>
+      error instanceof Error && error.name === "ValidationError",
+  );
 });

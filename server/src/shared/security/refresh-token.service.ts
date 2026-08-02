@@ -13,12 +13,13 @@ export interface RefreshTokenMaterial {
 export const createRefreshToken = (
   now: Date = new Date(),
   expiresInDays: number = env.REFRESH_TOKEN_EXPIRES_IN_DAYS,
+  familyId: string = generateTokenFamilyId(),
 ): RefreshTokenMaterial => {
   const token = generateRandomToken();
 
   return {
     expiresAt: new Date(now.getTime() + expiresInDays * MILLISECONDS_PER_DAY),
-    familyId: generateTokenFamilyId(),
+    familyId,
     token,
     tokenHash: hashToken(token),
   };

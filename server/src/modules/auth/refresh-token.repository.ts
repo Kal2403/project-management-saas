@@ -59,6 +59,7 @@ export const revokeRefreshTokenFamily = async (
   const result = await RefreshTokenModel.updateMany(
     { familyId, revokedAt: null },
     { revokedAt, revokeReason: reason },
+    { runValidators: true },
   ).exec();
 
   return result.modifiedCount;
@@ -72,6 +73,7 @@ export const revokeAllRefreshTokensForUser = async (
   const result = await RefreshTokenModel.updateMany(
     { userId: new Types.ObjectId(userId), revokedAt: null },
     { revokedAt, revokeReason: reason },
+    { runValidators: true },
   ).exec();
 
   return result.modifiedCount;

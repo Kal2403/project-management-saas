@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 const TEST_MONGODB_URI = "mongodb://127.0.0.1:27017/test_database";
-const TEST_JWT_SECRET = "test-secret-with-at-least-32-characters";
+const TEST_JWT_SECRET = "dGVzdC1vbmx5LWp3dC1zZWNyZXQtd2l0aC0zMi1ieXRlcw";
 
 process.env.MONGODB_URI ??= TEST_MONGODB_URI;
 process.env.JWT_ACCESS_SECRET ??= TEST_JWT_SECRET;
@@ -12,6 +12,7 @@ const { parseEnv } = await import("../src/config/env.js");
 test("environment variables use safe defaults", () => {
   assert.deepEqual(parseEnv({ MONGODB_URI: TEST_MONGODB_URI, JWT_ACCESS_SECRET: TEST_JWT_SECRET }), {
     COOKIE_NAME: "refresh_token",
+    COOKIE_SAME_SITE: "lax",
     COOKIE_SECURE: false,
     JWT_ACCESS_EXPIRES_IN: "15m",
     JWT_ACCESS_SECRET: TEST_JWT_SECRET,
@@ -32,11 +33,13 @@ test("valid environment variables are parsed and typed", () => {
       NODE_ENV: "production",
       PORT: "8080",
       COOKIE_SECURE: "true",
+      COOKIE_SAME_SITE: "none",
       JWT_ACCESS_EXPIRES_IN: "30m",
       REFRESH_TOKEN_EXPIRES_IN_DAYS: "14",
     }),
     {
       COOKIE_NAME: "refresh_token",
+      COOKIE_SAME_SITE: "none",
       COOKIE_SECURE: true,
       JWT_ACCESS_EXPIRES_IN: "30m",
       JWT_ACCESS_SECRET: TEST_JWT_SECRET,
@@ -86,6 +89,18 @@ test("authentication secrets and durations fail fast when invalid", () => {
   );
   assert.throws(
     () => parseEnv({ MONGODB_URI: TEST_MONGODB_URI, JWT_ACCESS_SECRET: TEST_JWT_SECRET, REFRESH_TOKEN_EXPIRES_IN_DAYS: "91" }),
+    /Invalid environment variables/,
+  );
+  assert.throws(
+    () => parseEnv({ MONGODB_URI: TEST_MONGODB_URI, JWT_ACCESS_SECRET: TEST_JWT_SECRET, JWT_ACCESS_EXPIRES_IN: "61m" }),
+    /Invalid environment variables/,
+  );
+  assert.throws(
+    () => parseEnv({ MONGODB_URI: TEST_MONGODB_URI, JWT_ACCESS_SECRET: TEST_JWT_SECRET, NODE_ENV: "production", COOKIE_SECURE: "false" }),
+    /Invalid environment variables/,
+  );
+  assert.throws(
+    () => parseEnv({ MONGODB_URI: TEST_MONGODB_URI, JWT_ACCESS_SECRET: TEST_JWT_SECRET, COOKIE_SAME_SITE: "none", COOKIE_SECURE: "false" }),
     /Invalid environment variables/,
   );
 });
