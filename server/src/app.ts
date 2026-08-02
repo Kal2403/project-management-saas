@@ -1,4 +1,5 @@
 import express from "express";
+import cookieParser from "cookie-parser";
 
 import { databaseLifecycle } from "./database/database-client.js";
 import {
@@ -16,6 +17,7 @@ type AppDependencies = {
 export const createApp = ({ getDatabaseStatus }: AppDependencies) => {
   const app = express();
 
+  app.use(cookieParser());
   app.use(express.json());
 
   app.get("/api/v1/health", (_request, response) => {

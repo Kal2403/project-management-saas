@@ -10,6 +10,10 @@ const { signAccessToken, verifyAccessToken } = await import(
 const { createRefreshToken } = await import(
   "../src/shared/security/refresh-token.service.js"
 );
+const {
+  createRefreshTokenClearCookieOptions,
+  createRefreshTokenCookieOptions,
+} = await import("../src/modules/auth/refresh-token-cookie.js");
 const { hashToken } = await import(
   "../src/shared/security/token-hash.service.js"
 );
@@ -69,4 +73,24 @@ test("refresh token material is random, hashed, and expires predictably", () => 
   assert.equal(first.tokenHash, hashToken(first.token));
   assert.equal(first.tokenHash.length, 64);
   assert.equal(first.expiresAt.toISOString(), "2026-09-01T00:00:00.000Z");
+});
+
+test("refresh token cookie options are secure and consistent when cleared", () => {
+  const config = { expiresInDays: 30, secure: true };
+  const options = createRefreshTokenCookieOptions(config);
+  const clearOptions = createRefreshTokenClearCookieOptions(config);
+
+  assert.deepEqual(options, {
+    httpOnly: true,
+    maxAge: 2_592_000_000,
+    path: "/api/v1/auth",
+    sameSite: "lax",
+    secure: true,
+  });
+  assert.deepEqual(clearOptions, {
+    httpOnly: true,
+    path: "/api/v1/auth",
+    sameSite: "lax",
+    secure: true,
+  });
 });
