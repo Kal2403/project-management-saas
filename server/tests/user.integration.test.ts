@@ -9,6 +9,7 @@ import {
   createUser,
   emailExists,
   findUserByEmail,
+  findUserByEmailWithPassword,
   findUserById,
   updateLastLogin,
 } from "../src/modules/users/user.repository.js";
@@ -86,6 +87,9 @@ test("User repository performs persisted lookups and last-login updates", async 
 
   const foundById = await findUserById(createdUser._id.toString());
   const foundByEmail = await findUserByEmail(" GRACE@EXAMPLE.COM ");
+  const foundWithPassword = await findUserByEmailWithPassword(
+    " GRACE@EXAMPLE.COM ",
+  );
   const updatedUser = await updateLastLogin(
     createdUser._id.toString(),
     lastLoginAt,
@@ -94,5 +98,6 @@ test("User repository performs persisted lookups and last-login updates", async 
   assert.equal(foundById?._id.toString(), createdUser._id.toString());
   assert.equal(foundByEmail?._id.toString(), createdUser._id.toString());
   assert.equal(foundByEmail?.get("passwordHash"), undefined);
+  assert.equal(foundWithPassword?.get("passwordHash"), "hashed-password");
   assert.deepEqual(updatedUser?.lastLoginAt, lastLoginAt);
 });

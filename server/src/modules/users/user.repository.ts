@@ -6,6 +6,7 @@ export interface UserStore {
   create(input: CreateUserInput): Promise<UserDocument>;
   findById(id: string): Promise<UserDocument | null>;
   findByEmail(email: string): Promise<UserDocument | null>;
+  findByEmailWithPassword(email: string): Promise<UserDocument | null>;
   existsByEmail(email: string): Promise<boolean>;
   updateLastLogin(userId: string, lastLoginAt: Date): Promise<UserDocument | null>;
 }
@@ -16,6 +17,8 @@ const mongooseUserStore: UserStore = {
   create: async (input) => UserModel.create(input),
   findById: async (id) => UserModel.findById(id).exec(),
   findByEmail: async (email) => UserModel.findOne({ email }).exec(),
+  findByEmailWithPassword: async (email) =>
+    UserModel.findOne({ email }).select("+passwordHash").exec(),
   existsByEmail: async (email) => (await UserModel.exists({ email })) !== null,
   updateLastLogin: async (userId, lastLoginAt) =>
     UserModel.findByIdAndUpdate(
@@ -35,6 +38,10 @@ export const createUserRepository = (store: UserStore) => ({
   findUserById: (id: string): Promise<UserDocument | null> => store.findById(id),
   findUserByEmail: (email: string): Promise<UserDocument | null> =>
     store.findByEmail(normalizeEmail(email)),
+  findUserByEmailWithPassword: (
+    email: string,
+  ): Promise<UserDocument | null> =>
+    store.findByEmailWithPassword(normalizeEmail(email)),
   emailExists: (email: string): Promise<boolean> =>
     store.existsByEmail(normalizeEmail(email)),
   updateLastLogin: (
@@ -49,6 +56,7 @@ export const {
   createUser,
   emailExists,
   findUserByEmail,
+  findUserByEmailWithPassword,
   findUserById,
   updateLastLogin,
 } = userRepository;
