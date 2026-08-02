@@ -123,6 +123,10 @@ test("User repository normalizes input and delegates persistence", async () => {
       calls.push({ operation: "findByEmail", value: email });
       return user;
     },
+    findByEmailWithPassword: async (email) => {
+      calls.push({ operation: "findByEmailWithPassword", value: email });
+      return user;
+    },
     existsByEmail: async (email) => {
       calls.push({ operation: "existsByEmail", value: email });
       return true;
@@ -145,6 +149,10 @@ test("User repository normalizes input and delegates persistence", async () => {
   );
   assert.equal(await repository.findUserById("user-id"), user);
   assert.equal(await repository.findUserByEmail(" ADA@EXAMPLE.COM "), user);
+  assert.equal(
+    await repository.findUserByEmailWithPassword(" ADA@EXAMPLE.COM "),
+    user,
+  );
   assert.equal(await repository.emailExists(" ADA@EXAMPLE.COM "), true);
   assert.equal(
     await repository.updateLastLogin("user-id", lastLoginAt),
@@ -158,6 +166,7 @@ test("User repository normalizes input and delegates persistence", async () => {
     },
     { operation: "findById", value: "user-id" },
     { operation: "findByEmail", value: "ada@example.com" },
+    { operation: "findByEmailWithPassword", value: "ada@example.com" },
     { operation: "existsByEmail", value: "ada@example.com" },
     {
       operation: "updateLastLogin",

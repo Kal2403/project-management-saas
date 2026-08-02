@@ -5,6 +5,8 @@ import { after, before, test } from "node:test";
 import type { Server } from "node:http";
 
 process.env.MONGODB_URI ??= "mongodb://127.0.0.1:27017/test_database";
+process.env.JWT_ACCESS_SECRET ??=
+  "dGVzdC1vbmx5LWp3dC1zZWNyZXQtd2l0aC0zMi1ieXRlcw";
 
 const { createApp } = await import("../src/app.js");
 
