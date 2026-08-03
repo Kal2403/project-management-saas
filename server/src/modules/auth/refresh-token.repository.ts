@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 
 import { RefreshTokenModel } from "./refresh-token.model.js";
 import type { RefreshTokenDocument } from "./refresh-token.model.js";
@@ -6,13 +6,22 @@ import type { CreateRefreshTokenInput } from "./refresh-token.types.js";
 
 export const createRefreshTokenSession = (
   input: CreateRefreshTokenInput,
-): Promise<RefreshTokenDocument> =>
-  RefreshTokenModel.create({
+  session?: ClientSession,
+): Promise<RefreshTokenDocument> => {
+  const document = {
     ...input,
     userId: new Types.ObjectId(input.userId),
     ipHash: input.ipHash ?? null,
     userAgent: input.userAgent ?? null,
+  };
+
+  if (!session) return RefreshTokenModel.create(document);
+
+  return RefreshTokenModel.create([document], { session }).then(([token]) => {
+    if (!token) throw new Error("Session creation did not return a document");
+    return token;
   });
+};
 
 export const findRefreshTokenByHash = (
   tokenHash: string,

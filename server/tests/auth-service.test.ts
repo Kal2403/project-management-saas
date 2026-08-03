@@ -14,6 +14,7 @@ const { ERROR_CODES } = await import(
   "../src/shared/errors/error-codes.js"
 );
 import type { AuthServiceDependencies } from "../src/modules/auth/auth.service.js";
+import type { ClientSession } from "mongoose";
 
 const now = new Date("2026-08-03T10:00:00.000Z");
 const registerInput = {
@@ -22,6 +23,7 @@ const registerInput = {
   password: "correct horse 42",
 };
 const metadata = { userAgent: "test-agent" };
+const transactionSession = {} as ClientSession;
 
 const createUserDocument = () => {
   const user = new UserModel({
@@ -54,10 +56,6 @@ const createDependencies = (
       calls.push({ operation: "createUser", value: input });
       return user;
     },
-    deleteUser: async (userId) => {
-      calls.push({ operation: "deleteUser", value: userId });
-      return user;
-    },
     emailExists: async () => false,
     findUserWithPassword: async () => user,
     getDummyPasswordHash: async () => "dummy-password-hash",
@@ -65,10 +63,7 @@ const createDependencies = (
       calls.push({ operation: "hashPassword", value: password });
       return "new-password-hash";
     },
-    revokeSession: async (sessionId, reason) => {
-      calls.push({ operation: "revokeSession", value: { reason, sessionId } });
-      return null;
-    },
+    runInTransaction: (operation) => operation(transactionSession),
     signAccessToken: async (userId) => {
       calls.push({ operation: "signAccessToken", value: userId });
       return "access-token";
@@ -129,8 +124,8 @@ test("registration maps duplicate keys to a controlled conflict", async () => {
   );
 });
 
-test("registration removes the user when session creation fails", async () => {
-  const { calls, dependencies } = createDependencies({
+test("registration returns a controlled error when its transaction fails", async () => {
+  const { dependencies } = createDependencies({
     createSession: async () => {
       throw new Error("session unavailable");
     },
@@ -141,7 +136,6 @@ test("registration removes the user when session creation fails", async () => {
     (error) =>
       assertAppError(error, ERROR_CODES.AUTH_SESSION_CREATION_FAILED, 500),
   );
-  assert.ok(calls.some(({ operation }) => operation === "deleteUser"));
 });
 
 test("unknown email and wrong password return the same error", async () => {
@@ -184,8 +178,8 @@ test("login creates a session and updates lastLoginAt", async () => {
   assert.equal(result.refreshToken, "refresh-token");
 });
 
-test("login revokes a created session when lastLoginAt fails", async () => {
-  const { calls, dependencies } = createDependencies({
+test("login returns a controlled error when its transaction fails", async () => {
+  const { dependencies } = createDependencies({
     updateLastLogin: async () => null,
   });
 
@@ -197,12 +191,5 @@ test("login revokes a created session when lastLoginAt fails", async () => {
     ),
     (error) =>
       assertAppError(error, ERROR_CODES.AUTH_SESSION_CREATION_FAILED, 500),
-  );
-  assert.ok(
-    calls.some(
-      ({ operation, value }) =>
-        operation === "revokeSession" &&
-        (value as { sessionId: string }).sessionId === "session-id",
-    ),
   );
 });

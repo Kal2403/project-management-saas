@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 
-import { MongoMemoryServer } from "mongodb-memory-server";
+import { MongoMemoryReplSet } from "mongodb-memory-server";
 import mongoose from "mongoose";
 
 process.env.MONGODB_URI ??= "mongodb://127.0.0.1:27017/test_database";
@@ -13,6 +13,9 @@ const { app } = await import("../src/app.js");
 const { env } = await import("../src/config/env.js");
 const { RefreshTokenModel } = await import(
   "../src/modules/auth/refresh-token.model.js"
+);
+const { authServiceDependencies, createAuthService } = await import(
+  "../src/modules/auth/auth.service.js"
 );
 const { UserModel } = await import("../src/modules/users/user.model.js");
 const { verifyAccessToken } = await import(
@@ -25,12 +28,12 @@ const { hashToken } = await import(
   "../src/shared/security/token-hash.service.js"
 );
 
-let mongoServer: MongoMemoryServer | undefined;
+let mongoServer: MongoMemoryReplSet | undefined;
 let baseUrl = "";
 let httpServer: ReturnType<typeof app.listen>;
 
 before(async () => {
-  mongoServer = await MongoMemoryServer.create();
+  mongoServer = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   await mongoose.connect(mongoServer.getUri());
   await Promise.all([UserModel.init(), RefreshTokenModel.init()]);
 
@@ -71,6 +74,7 @@ const validRegistration = {
   name: "Ada Lovelace",
   password: "correct horse 42",
 };
+const metadata = { userAgent: "integration-test-agent" };
 
 test("register persists protected credentials and returns a secure session", async () => {
   const response = await postAuth("register", {
@@ -214,4 +218,45 @@ test("session metadata truncates user-agent and never stores an IP hash", async 
 
   assert.equal(session?.userAgent?.length, 500);
   assert.equal(session?.ipHash, null);
+});
+
+test("registration transaction rolls back both user and session on failure", async () => {
+  const service = createAuthService({
+    ...authServiceDependencies,
+    createSession: async (input, session) => {
+      await authServiceDependencies.createSession(input, session);
+      throw new Error("simulated failure after session write");
+    },
+  });
+
+  await assert.rejects(
+    service.register(validRegistration, metadata, new Date()),
+  );
+  assert.equal(await UserModel.countDocuments(), 0);
+  assert.equal(await RefreshTokenModel.countDocuments(), 0);
+});
+
+test("login transaction rolls back session and lastLoginAt on failure", async () => {
+  await postAuth("register", validRegistration);
+  await RefreshTokenModel.deleteMany({});
+
+  const service = createAuthService({
+    ...authServiceDependencies,
+    updateLastLogin: async (userId, date, session) => {
+      await authServiceDependencies.updateLastLogin(userId, date, session);
+      throw new Error("simulated failure after last-login write");
+    },
+  });
+
+  await assert.rejects(
+    service.login(
+      { email: validRegistration.email, password: validRegistration.password },
+      metadata,
+      new Date(),
+    ),
+  );
+
+  const user = await UserModel.findOne({ email: validRegistration.email });
+  assert.equal(user?.lastLoginAt, null);
+  assert.equal(await RefreshTokenModel.countDocuments(), 0);
 });

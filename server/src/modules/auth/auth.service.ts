@@ -1,7 +1,8 @@
+import mongoose, { type ClientSession } from "mongoose";
+
 import type { UserDocument } from "../users/user.model.js";
 import {
   createUser,
-  deleteUserById,
   emailExists,
   findUserByEmailWithPassword,
   updateLastLogin,
@@ -17,7 +18,6 @@ import {
 import { createRefreshToken } from "../../shared/security/refresh-token.service.js";
 import {
   createRefreshTokenSession,
-  revokeRefreshToken,
 } from "./refresh-token.repository.js";
 import type { CreateRefreshTokenInput } from "./refresh-token.types.js";
 import type { LoginInput, RegisterInput } from "./auth.schemas.js";
@@ -27,20 +27,19 @@ type SessionRecord = { id: string };
 
 export interface AuthServiceDependencies {
   createRefreshTokenMaterial: typeof createRefreshToken;
-  createSession(input: CreateRefreshTokenInput): Promise<SessionRecord>;
+  createSession(input: CreateRefreshTokenInput, session: ClientSession): Promise<SessionRecord>;
   createUser(input: {
     email: string;
     name: string;
     passwordHash: string;
-  }): Promise<UserDocument>;
-  deleteUser(userId: string): Promise<unknown>;
+  }, session: ClientSession): Promise<UserDocument>;
   emailExists(email: string): Promise<boolean>;
   findUserWithPassword(email: string): Promise<UserDocument | null>;
   getDummyPasswordHash(): Promise<string>;
   hashPassword(password: string): Promise<string>;
-  revokeSession(sessionId: string, reason: string): Promise<unknown>;
+  runInTransaction<T>(operation: (session: ClientSession) => Promise<T>): Promise<T>;
   signAccessToken(userId: string): Promise<string>;
-  updateLastLogin(userId: string, now: Date): Promise<UserDocument | null>;
+  updateLastLogin(userId: string, now: Date, session: ClientSession): Promise<UserDocument | null>;
   verifyPassword(password: string, passwordHash: string): Promise<boolean>;
 }
 
@@ -54,20 +53,18 @@ const getDummyPasswordHash = (): Promise<string> => {
   return dummyPasswordHashPromise;
 };
 
-const defaultDependencies: AuthServiceDependencies = {
+export const authServiceDependencies: AuthServiceDependencies = {
   createRefreshTokenMaterial: createRefreshToken,
-  createSession: async (input) => {
-    const session = await createRefreshTokenSession(input);
-    return { id: session._id.toString() };
+  createSession: async (input, transactionSession) => {
+    const token = await createRefreshTokenSession(input, transactionSession);
+    return { id: token._id.toString() };
   },
   createUser,
-  deleteUser: deleteUserById,
   emailExists,
   findUserWithPassword: findUserByEmailWithPassword,
   getDummyPasswordHash,
   hashPassword,
-  revokeSession: (sessionId, reason) =>
-    revokeRefreshToken(sessionId, { reason }),
+  runInTransaction: (operation) => mongoose.connection.transaction(operation),
   signAccessToken: (userId) => signAccessToken({ userId }),
   updateLastLogin,
   verifyPassword,
@@ -103,12 +100,13 @@ const normalizeUserAgent = (userAgent: string | null): string | null =>
   userAgent?.slice(0, 500) ?? null;
 
 export const createAuthService = (
-  dependencies: AuthServiceDependencies = defaultDependencies,
+  dependencies: AuthServiceDependencies = authServiceDependencies,
 ) => {
   const issueSession = async (
     userId: string,
     metadata: AuthRequestMetadata,
     now: Date,
+    transactionSession: ClientSession,
   ) => {
     const refresh = dependencies.createRefreshTokenMaterial(now);
     const accessToken = await dependencies.signAccessToken(userId);
@@ -119,7 +117,7 @@ export const createAuthService = (
       tokenHash: refresh.tokenHash,
       userAgent: normalizeUserAgent(metadata.userAgent),
       userId,
-    });
+    }, transactionSession);
 
     return {
       accessToken,
@@ -138,32 +136,27 @@ export const createAuthService = (
     }
 
     const passwordHash = await dependencies.hashPassword(input.password);
-    let user: UserDocument;
-
     try {
-      user = await dependencies.createUser({
-        email: input.email,
-        name: input.name,
-        passwordHash,
+      return await dependencies.runInTransaction(async (transactionSession) => {
+        const user = await dependencies.createUser({
+          email: input.email,
+          name: input.name,
+          passwordHash,
+        }, transactionSession);
+        const session = await issueSession(
+          user._id.toString(), metadata, now, transactionSession,
+        );
+
+        return {
+          accessToken: session.accessToken,
+          refreshToken: session.refreshToken,
+          user: toPublicUser(user),
+        };
       });
     } catch (error) {
       if (isDuplicateKeyError(error)) {
         throw createEmailConflictError();
       }
-
-      throw error;
-    }
-
-    try {
-      const session = await issueSession(user._id.toString(), metadata, now);
-
-      return {
-        accessToken: session.accessToken,
-        refreshToken: session.refreshToken,
-        user: toPublicUser(user),
-      };
-    } catch {
-      await dependencies.deleteUser(user._id.toString());
       throw createSessionError();
     }
   };
@@ -185,34 +178,26 @@ export const createAuthService = (
       throw createInvalidCredentialsError();
     }
 
-    let session: Awaited<ReturnType<typeof issueSession>>;
-
     try {
-      session = await issueSession(user._id.toString(), metadata, now);
+      return await dependencies.runInTransaction(async (transactionSession) => {
+        const session = await issueSession(
+          user._id.toString(), metadata, now, transactionSession,
+        );
+        const updatedUser = await dependencies.updateLastLogin(
+          user._id.toString(), now, transactionSession,
+        );
+
+        if (!updatedUser) {
+          throw new Error("User disappeared while updating last login");
+        }
+
+        return {
+          accessToken: session.accessToken,
+          refreshToken: session.refreshToken,
+          user: toPublicUser(updatedUser),
+        };
+      });
     } catch {
-      throw createSessionError();
-    }
-
-    try {
-      const updatedUser = await dependencies.updateLastLogin(
-        user._id.toString(),
-        now,
-      );
-
-      if (!updatedUser) {
-        throw new Error("User disappeared while updating last login");
-      }
-
-      return {
-        accessToken: session.accessToken,
-        refreshToken: session.refreshToken,
-        user: toPublicUser(updatedUser),
-      };
-    } catch {
-      await dependencies.revokeSession(
-        session.sessionId,
-        "last-login-update-failed",
-      );
       throw createSessionError();
     }
   };
