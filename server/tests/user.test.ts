@@ -115,6 +115,10 @@ test("User repository normalizes input and delegates persistence", async () => {
       calls.push({ operation: "create", value: input });
       return user;
     },
+    deleteById: async (id) => {
+      calls.push({ operation: "deleteById", value: id });
+      return user;
+    },
     findById: async (id) => {
       calls.push({ operation: "findById", value: id });
       return user;
@@ -148,6 +152,7 @@ test("User repository normalizes input and delegates persistence", async () => {
     user,
   );
   assert.equal(await repository.findUserById("user-id"), user);
+  assert.equal(await repository.deleteUserById("user-id"), user);
   assert.equal(await repository.findUserByEmail(" ADA@EXAMPLE.COM "), user);
   assert.equal(
     await repository.findUserByEmailWithPassword(" ADA@EXAMPLE.COM "),
@@ -165,6 +170,7 @@ test("User repository normalizes input and delegates persistence", async () => {
       value: { ...validUserInput, email: "ada@example.com" },
     },
     { operation: "findById", value: "user-id" },
+    { operation: "deleteById", value: "user-id" },
     { operation: "findByEmail", value: "ada@example.com" },
     { operation: "findByEmailWithPassword", value: "ada@example.com" },
     { operation: "existsByEmail", value: "ada@example.com" },

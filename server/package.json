@@ -10,7 +10,7 @@
     "build": "tsc",
     "lint": "eslint .",
     "start": "node dist/server.js",
-    "test": "tsx --test tests/app.test.ts tests/auth-schemas.test.ts tests/database-lifecycle.test.ts tests/env.test.ts tests/password-security.test.ts tests/refresh-token.integration.test.ts tests/server-lifecycle.test.ts tests/token-security.test.ts tests/user.test.ts tests/user.integration.test.ts",
+    "test": "tsx --test tests/app.test.ts tests/auth-schemas.test.ts tests/auth-service.test.ts tests/database-lifecycle.test.ts tests/env.test.ts tests/password-security.test.ts tests/refresh-token.integration.test.ts tests/server-lifecycle.test.ts tests/token-security.test.ts tests/user.test.ts tests/user.integration.test.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
